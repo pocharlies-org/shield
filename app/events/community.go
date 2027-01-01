@@ -226,8 +226,13 @@ func (l *TelegramListener) handleCommunityMessage(ctx context.Context, update tb
 }
 
 func (l *TelegramListener) applyContestAction(
-	_ context.Context, msg *tbapi.Message, userID int64, decision CommunityDecision,
+	ctx context.Context, msg *tbapi.Message, userID int64, decision CommunityDecision,
 ) error {
+	if l.Dry || l.TrainingMode {
+		// INFRA-2496: en modo prueba el concurso no borra, no avisa y no restringe.
+		observability.Logf(ctx, "[INFO] dry/training run: would apply contest action to message %d", msg.MessageID)
+		return nil
+	}
 	var result *multierror.Error
 	_, err := l.TbAPI.Request(tbapi.DeleteMessageConfig{BaseChatMessage: tbapi.BaseChatMessage{
 		ChatConfig: tbapi.ChatConfig{ChatID: msg.Chat.ID}, MessageID: msg.MessageID,
