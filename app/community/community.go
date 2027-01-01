@@ -359,7 +359,7 @@ func (e *Engine) evaluateContest(
 			"El concurso admite exactamente una foto por participación; no admite álbumes, respuestas, texto suelto ni vídeos.",
 			"En este concurso solo puedes publicar una foto. Se ha retirado el mensaje; "+
 				"los álbumes, respuestas, texto suelto y vídeos no cuentan como participación.",
-			contestID, 0, false, true)
+			contestID, 0, false, !e.config.Shadow)
 	}
 
 	entryKey := domainEntryKey(msg)
@@ -386,7 +386,7 @@ func (e *Engine) evaluateContest(
 	}
 	return e.contestViolation(ctx, msg, "contest_duplicate", "La persona ya había participado en este concurso.",
 		"Ya has participado en este concurso. Hemos retirado la foto duplicada; tu primera foto sigue participando.",
-		contestID, existingMessageID, true, true)
+		contestID, existingMessageID, true, !e.config.Shadow)
 }
 
 func (e *Engine) contestViolation(ctx context.Context, msg events.CommunityMessage, rule, reason,

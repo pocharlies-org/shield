@@ -49,7 +49,7 @@ func TestDynamicContestEnforcesOnePhotoWithoutStrikesAndSupportsAppeal(t *testin
 	require.NoError(t, store.markContestActive(ctx, draft.ContestID, 55, 100))
 
 	eng, err := NewEngine(store, Config{
-		Enabled: true, ChatID: -1001, PresentationThreadID: 3, ContestThreadID: 6, ContestID: "legacy", Shadow: true,
+		Enabled: true, ChatID: -1001, PresentationThreadID: 3, ContestThreadID: 6, ContestID: "legacy", Shadow: false,
 	})
 	require.NoError(t, err)
 	first, err := eng.Evaluate(ctx, events.CommunityMessage{
@@ -94,6 +94,49 @@ func TestDynamicContestEnforcesOnePhotoWithoutStrikesAndSupportsAppeal(t *testin
 	})
 	require.NoError(t, err)
 	assert.Equal(t, moderation.ActionAllow, replacement.Action)
+}
+
+func TestDynamicContestInShadowDoesNotEnforceOrCreateAppeal(t *testing.T) {
+	ctx := context.Background()
+	store, err := NewStore(ctx, newTestDB(t))
+	require.NoError(t, err)
+	draft, err := store.CreateContestDraft(ctx, ContestDraftInput{Title: "Retratos", Bases: "Una foto original"}, -1001)
+	require.NoError(t, err)
+	_, err = store.setContestPublishing(ctx, draft.ContestID)
+	require.NoError(t, err)
+	require.NoError(t, store.markContestActive(ctx, draft.ContestID, 55, 100))
+
+	eng, err := NewEngine(store, Config{
+		Enabled: true, ChatID: -1001, PresentationThreadID: 3, ContestThreadID: 6, ContestID: "legacy", Shadow: true,
+	})
+	require.NoError(t, err)
+	_, err = eng.Evaluate(ctx, events.CommunityMessage{
+		TenantID: "sauvage", ChatID: -1001, ThreadID: 55, MessageID: 201, UserID: 42,
+		UserName: "ana", HasPhoto: true, PhotoFileID: "photo-1",
+	})
+	require.NoError(t, err)
+
+	// INFRA-2496: con COMMUNITY_APPLY_ACTIONS=false (Shadow=true) el duplicado
+	// del concurso dinamico no se aplica: Enforce=false, ContestAction=false y
+	// sin token de apelacion; el listener no borra ni avisa.
+	duplicate, err := eng.Evaluate(ctx, events.CommunityMessage{
+		TenantID: "sauvage", ChatID: -1001, ThreadID: 55, MessageID: 202, UserID: 42,
+		UserName: "ana", HasPhoto: true, PhotoFileID: "photo-2",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "contest_duplicate", duplicate.Rule)
+	assert.False(t, duplicate.Enforce)
+	assert.False(t, duplicate.ContestAction)
+	assert.Empty(t, duplicate.AppealToken)
+
+	format, err := eng.Evaluate(ctx, events.CommunityMessage{
+		TenantID: "sauvage", ChatID: -1001, ThreadID: 55, MessageID: 203, UserID: 77,
+		HasPhoto: true, MediaGroupID: "album-not-allowed",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "contest_format", format.Rule)
+	assert.False(t, format.Enforce)
+	assert.False(t, format.ContestAction)
 }
 
 func TestContestLeaderboardUsesAggregateReactionSnapshots(t *testing.T) {

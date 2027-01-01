@@ -190,3 +190,33 @@ func TestCommunityGroupedContinuationOnlyDeletesTheRemainingAlbumItem(t *testing
 	assert.Empty(t, actions.warnCalls)
 	assert.Empty(t, actions.banCalls)
 }
+
+func TestCommunityContestActionDoesNothingInDryMode(t *testing.T) {
+	requests, sends := 0, 0
+	mockAPI := &mocks.TbAPIMock{
+		RequestFunc: func(tbapi.Chattable) (*tbapi.APIResponse, error) {
+			requests++
+			return &tbapi.APIResponse{Ok: true}, nil
+		},
+		SendFunc: func(tbapi.Chattable) (tbapi.Message, error) { sends++; return tbapi.Message{MessageID: 1}, nil },
+	}
+	moderator := &communityModeratorStub{decision: CommunityDecision{
+		Handled: true, Enforce: true, ContestAction: true,
+		Action: moderation.ActionWarn, Rule: "contest_duplicate",
+		Reason: "duplicate", UserMessage: "Ya participaste.", AppealToken: "tok",
+	}}
+	listener := TelegramListener{
+		TenantID: "sauvage", Dry: true, TbAPI: mockAPI,
+		BotUsername: "SauvagePunisherBot", CommunityModerator: moderator,
+	}
+	update := tbapi.Update{Message: &tbapi.Message{
+		MessageID: 77, MessageThreadID: 6, Chat: tbapi.Chat{ID: -1001},
+		From: &tbapi.User{ID: 42, UserName: "alice"}, Photo: []tbapi.PhotoSize{{FileID: "photo"}},
+	}}
+
+	handled, err := listener.handleCommunityMessage(context.Background(), update)
+	require.NoError(t, err)
+	assert.True(t, handled)
+	assert.Zero(t, requests, "DRY: no borra el mensaje del concurso")
+	assert.Zero(t, sends, "DRY: no manda aviso del concurso")
+}
